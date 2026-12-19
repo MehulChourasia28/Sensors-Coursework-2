@@ -120,6 +120,6 @@ docs/         Images
 ## Credits
 
 - **Mehul Chourasia:** mechanical design, 3D printing, and the vision and calibration software
-- **Alex:** final assembly and calibration
+- **Alex Brown:** final assembly and calibration
 
 The software was developed with the help of Claude Code.
