@@ -1,0 +1,10 @@
+# On the Raspberry Pi, install the camera stack with apt first:
+#   sudo apt install python3-picamera2
+flask
+numpy
+opencv-python-headless
+pyserial
+simplejpeg
+
+# Only needed by tools/calibrate_ground_truth.py
+scipy

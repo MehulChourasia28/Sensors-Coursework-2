@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wind Tunnel — Pendulum Tracker</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --s1: #257de0; --s1-light: #9dc8f7; --s2: #f47230; --accent-track: #cce3fd;
+    --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --s1: #338ced; --s1-light: #1757ac; --s2: #e76624; --accent-track: #1757ac;
+    }
+  }
+  :root[data-theme="dark"] {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --s1: #338ced; --s1-light: #1757ac; --s2: #e76624; --accent-track: #1757ac;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 20px; flex-wrap: wrap;
+           border-bottom: 1px solid var(--border); background: var(--surface); }
+  header h1 { font-size: 16px; font-weight: 600; margin: 0 6px 0 0; }
+  header .sub { color: var(--ink-2); font-size: 13px; }
+  .spacer { flex: 1; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+           padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
+  .badge.live .dot { background: var(--critical); animation: pulse 1.6s infinite; }
+  .badge.good .dot { background: var(--good); }
+  .badge.bad .dot { background: var(--critical); }
+  .badge.rec .dot { background: var(--critical); animation: pulse 1s infinite; }
+  .badge[hidden] { display: none; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  button, select, input[type=number], input[type=text] { font: inherit; color: var(--ink); background: var(--surface);
+           border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover, select:hover { border-color: var(--axis); }
+  button[aria-pressed="true"] { background: var(--s1); border-color: var(--s1); color: #fff; }
+  button.primary { background: var(--s1); border-color: var(--s1); color: #fff; }
+  button.danger { color: var(--critical); }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=number] { width: 90px; }
+  input[type=range] { width: 100%; accent-color: var(--s1); }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; padding: 16px 20px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .card h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+  .card h2 .spacer { flex: 1; }
+  .hint { color: var(--ink-2); font-size: 12px; margin: 6px 0 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  /* Video */
+  .video-card { padding: 0; overflow: hidden; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); align-items: center; }
+  .toolbar .meta { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .viewport { position: relative; background: #0b0b0b; aspect-ratio: 4 / 3; }
+  .viewport img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .viewport.picking { cursor: crosshair; }
+  .viewport .msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #9c9c9c; }
+  .viewport.offline .msg { display: flex; }
+  .viewport .banner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: rgba(0,0,0,.75);
+      color: #fff; padding: 6px 12px; border-radius: 8px; font-size: 13px; display: none; }
+  .viewport.picking .banner { display: block; }
+
+  /* Hero */
+  .hero-row { display: flex; align-items: baseline; gap: 8px; }
+  .hero { font-size: 56px; font-weight: 600; line-height: 1; }
+  .hero-unit { font-size: 18px; color: var(--ink-2); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .tile { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+  .tile .label { color: var(--ink-2); font-size: 12px; }
+  .tile .value { font-size: 18px; font-weight: 600; }
+  .tile .unit { font-size: 12px; color: var(--ink-2); font-weight: 400; margin-left: 2px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; }
+  .status i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  /* Charts */
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart text { font-size: 11px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .tooltip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink);
+      border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12px; line-height: 1.5;
+      box-shadow: 0 2px 8px rgba(0,0,0,.2); white-space: nowrap; display: none; z-index: 2; }
+  .tooltip .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); flex-wrap: wrap; font-weight: 400; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
+  .legend i.dot { width: 8px; height: 8px; border-radius: 50%; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .charts { grid-template-columns: 1fr; } }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--grid); }
+  td { padding: 4px 6px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+  td.num, th.num { text-align: right; }
+  td button { padding: 2px 8px; font-size: 12px; }
+
+  dl.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
+  dl.kv dt { color: var(--ink-2); }
+  dl.kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .ctrl { display: grid; grid-template-columns: 104px 1fr 44px; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .ctrl label { color: var(--ink-2); font-size: 13px; }
+  .ctrl output { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+  details.card > summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--ink-2); }
+  details.card[open] > summary { margin-bottom: 10px; }
+  .swatch { width: 100%; height: 10px; border-radius: 4px; margin: 4px 0 10px; }
+  .phys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-top: 8px; }
+  .phys label { font-size: 12px; color: var(--ink-2); display: flex; flex-direction: column; gap: 3px; }
+  .phys input { width: 100%; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--surface);
+      padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wind tunnel · pendulum tracker</h1>
+  <span class="sub" id="model">—</span>
+  <span class="badge" id="liveBadge"><span class="dot"></span><span id="liveText">Connecting</span></span>
+  <span class="badge" id="trackBadge"><span class="dot"></span><span id="trackText">Tracking —</span></span>
+  <span class="badge rec" id="recBadge" hidden><span class="dot"></span><span id="recText">REC</span></span>
+  <span class="spacer"></span>
+  <button id="theme">Theme</button>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card video-card">
+      <div class="toolbar">
+        <button id="overlayBtn" aria-pressed="true">Overlay</button>
+        <select id="viewSel" title="What the video shows">
+          <option value="normal">Normal view</option>
+          <option value="mask">Mask view (detected pixels)</option>
+          <option value="detector">Detector view (auto-levelled)</option>
+        </select>
+        <button id="pivotBtn">Set pivot…</button>
+        <button id="pivotReset" title="Use the top marker as the pivot">Reset pivot</button>
+        <button id="snap">Snapshot</button>
+        <button id="fs">Fullscreen</button>
+        <span class="spacer"></span>
+        <span class="meta" id="vmeta">—</span>
+      </div>
+      <div class="viewport" id="viewport">
+        <img id="feed" alt="Live camera feed with tracking overlay">
+        <div class="msg">Stream offline — reconnecting…</div>
+        <div class="banner" id="banner">Click the pendulum's pivot (axle) in the image · Esc to cancel</div>
+      </div>
+    </section>
+
+    <div class="charts">
+      <section class="card">
+        <h2>Deflection angle · last 60 s<span class="spacer"></span>
+          <span class="legend"><span><i style="background:var(--s1-light)"></i>Per frame</span><span><i style="background:var(--s1)"></i>Window mean</span></span></h2>
+        <div class="chart" id="angleChart"><svg height="170"></svg><div class="tooltip"></div></div>
+      </section>
+      <section class="card">
+        <h2>Wind speed (window mean) · last 60 s</h2>
+        <div class="chart" id="speedChart"><svg height="170"></svg><div class="tooltip"></div></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Calibration<span class="spacer"></span>
+        <span class="legend"><span><i class="dot" style="background:var(--s1)"></i>Calibration points</span><span><i style="background:var(--s1)"></i>Fit</span><span><i class="dot" style="background:var(--s2)"></i>Now</span></span></h2>
+      <div style="display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:16px">
+        <div>
+          <div class="row">
+            <label for="modelSel" style="color:var(--ink-2)">Model</label>
+            <select id="modelSel">
+              <option value="sqrt">Drag balance fit  v = k·√tanθ</option>
+              <option value="power">Power law fit  v = a·(tanθ)^b</option>
+              <option value="interp">Piecewise-linear interpolation</option>
+              <option value="physics">Physics (no calibration)</option>
+              <option value="gt_fit">Fitted to tunnel ground truth</option>
+            </select>
+          </div>
+          <p class="hint" id="fitDesc">—</p>
+          <div id="physBox" hidden>
+            <div class="phys">
+              <label>Pendulum mass m (kg)<input type="number" step="any" id="p_mass_kg"></label>
+              <label>Frontal area A (m²)<input type="number" step="any" id="p_area_m2"></label>
+              <label>Drag coefficient Cd<input type="number" step="any" id="p_cd"></label>
+              <label>Air density ρ (kg/m³)<input type="number" step="any" id="p_rho"></label>
+            </div>
+            <p class="hint">Assumes drag and weight act at the same point on the arm: tanθ = ½ρC<sub>d</sub>Av² / mg. Set the pivot for the true angle.</p>
+          </div>
+          <div style="margin-top:12px">
+            <div class="row">
+              <input type="number" step="any" min="0" id="calSpeed" placeholder="m/s">
+              <button class="primary" id="calAdd">Add point at current angle</button>
+            </div>
+            <p class="hint">Set the tunnel to a known speed (pitot / reference anemometer), wait for the angle to settle, enter the speed and add. Captures the window-mean angle.</p>
+          </div>
+          <table style="margin-top:10px">
+            <thead><tr><th class="num">θ (°)</th><th class="num">± std</th><th class="num">v (m/s)</th><th class="num">Fit</th><th></th></tr></thead>
+            <tbody id="calTable"></tbody>
+          </table>
+          <div class="row" style="margin-top:8px; justify-content:space-between">
+            <span class="hint" style="margin:0" id="calCount"></span>
+            <button class="danger" id="calClear">Clear all</button>
+          </div>
+        </div>
+        <div class="chart" id="calChart"><svg height="260"></svg><div class="tooltip"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Estimated wind speed</h2>
+      <div class="hero-row"><span class="hero" id="speed">—</span><span class="hero-unit">m/s</span></div>
+      <p class="hint" id="speedHint">Not calibrated — add calibration points or physics parameters below.</p>
+      <div class="tiles">
+        <div class="tile"><div class="label">Deflection θ</div><div class="value"><span id="theta">—</span><span class="unit">°</span></div></div>
+        <div class="tile"><div class="label">Oscillation ±σ</div><div class="value"><span id="thetaStd">—</span><span class="unit">°</span></div></div>
+        <div class="tile"><div class="label">Detection</div><div class="value" id="detect">—</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Tracking</h2>
+      <div class="row">
+        <button class="primary" id="zeroBtn" title="With the tunnel off and the pendulum at rest">Zero (no wind)</button>
+        <label for="winSel" style="color:var(--ink-2)">Averaging</label>
+        <select id="winSel">
+          <option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option>
+          <option value="5">5 s</option><option value="10">10 s</option><option value="30">30 s</option>
+        </select>
+        <label for="deadband" style="color:var(--ink-2)" title="Angles smaller than this read as 0 m/s">Deadband</label>
+        <input type="number" id="deadband" step="0.01" min="0" style="width:70px"><span class="hint" style="margin:0">°</span>
+      </div>
+      <p class="hint" id="zeroInfo">—</p>
+      <dl class="kv" style="margin-top:10px">
+        <dt>Top marker (fixed)</dt><dd id="topPos">—</dd>
+        <dt>Bottom marker</dt><dd id="botPos">—</dd>
+        <dt>Pivot</dt><dd id="pivPos">—</dd>
+        <dt>Arm length</dt><dd id="armLen">—</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Marker detection</h2>
+      <dl class="kv">
+        <dt>State</dt><dd id="detState">—</dd>
+        <dt>Top marker</dt><dd id="detTop">—</dd>
+        <dt>Match confidence</dt><dd id="detConf">—</dd>
+        <dt>Exposure</dt><dd id="detExp">—</dd>
+      </dl>
+      <div class="row" style="margin-top:10px; align-items:stretch">
+        <div class="swatch" id="swatch" title="Learned marker colour" style="width:42px; height:auto; margin:0"></div>
+        <div style="flex:1; font-size:12px; color:var(--ink-2)" id="modelDesc">—</div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="autoTeach" title="Pendulum hanging still, wind off: finds both markers by the rig's shape and learns their colour">Auto-teach</button>
+        <button id="teachBtn" title="Click the middle of each marker in the video">Teach colour…</button>
+        <button id="resetModel">Default orange</button>
+        <button id="reacquire" title="Forget the locked rig position (after moving the camera)">Re-acquire</button>
+      </div>
+      <div class="ctrl" style="margin-top:12px"><label for="sens">Sensitivity</label><input type="range" id="sens" min="1.5" max="5" step="0.1"><output id="o_sens"></output></div>
+      <div class="ctrl"><label for="minArea">Min blob area</label><input type="range" id="minArea" min="20" max="3000" step="10"><output id="o_minArea"></output></div>
+      <div class="row" style="gap:14px; margin-top:4px">
+        <label class="hint" style="margin:0"><input type="checkbox" id="optNorm"> Glass compensation (auto-levels)</label>
+        <label class="hint" style="margin:0"><input type="checkbox" id="optAdapt"> Adaptive colour</label>
+        <label class="hint" style="margin:0"><input type="checkbox" id="optAE"> Marker auto-exposure</label>
+      </div>
+      <p class="hint">Use <b>Mask view</b> to check that only the markers light up. If the glass changes the colour a lot, press <b>Teach colour…</b> and click both markers. <b>Zero</b> also locks the rig geometry: the top marker is then anchored, so glare on it doesn't matter.</p>
+    </section>
+
+    <section class="card">
+      <h2>Data logging (CSV, every frame)</h2>
+      <div class="row">
+        <input type="text" id="logName" placeholder="run name" style="flex:1; min-width:100px">
+        <input type="number" step="any" id="logRef" placeholder="ref m/s" title="Reference speed written to each row; editable during the run">
+        <button class="primary" id="logBtn">Start</button>
+      </div>
+      <p class="hint" id="logInfo">Reference speed is optional and can be changed while recording — handy for stepping through tunnel speeds in one file.</p>
+      <table style="margin-top:8px"><tbody id="logList"></tbody></table>
+    </section>
+
+    <section class="card">
+      <h2>Video recording (for offline work)</h2>
+      <div class="row">
+        <input type="text" id="vidName" placeholder="recording name" style="flex:1; min-width:100px">
+        <button class="primary" id="vidBtn">Record</button>
+      </div>
+      <p class="hint" id="vidInfo">Clean camera frames (no overlay) with a per-frame CSV: UK time, detection, angle. Saved to <code>recordings/</code> in 5-minute parts. About 13 GB per hour; stops by itself below 3 GB free.</p>
+    </section>
+
+    <details class="card">
+      <summary>Camera &amp; system</summary>
+      <dl class="kv">
+        <dt>Frame rate</dt><dd id="fps">—</dd>
+        <dt>Tracking time / frame</dt><dd id="procMs">—</dd>
+        <dt>Focus score</dt><dd id="focus">—</dd>
+        <dt>Shutter · gain</dt><dd id="exp">—</dd>
+        <dt>CPU temperature</dt><dd id="cpuT">—</dd>
+        <dt>Load (1/5/15 min)</dt><dd id="load">—</dd>
+      </dl>
+      <h2 style="margin-top:14px">Image controls</h2>
+      {% for name, (lo, hi, dflt, step) in sliders.items() %}
+      <div class="ctrl">
+        <label for="c-{{name}}">{{ 'Exposure comp' if name == 'ExposureValue' else name }}</label>
+        <input type="range" id="c-{{name}}" data-ctrl="{{name}}" min="{{lo}}" max="{{hi}}" step="{{step}}" value="{{dflt}}" data-default="{{dflt}}">
+        <output id="o-{{name}}">{{dflt}}</output>
+      </div>
+      {% endfor %}
+      <div class="ctrl"><label for="awb">White balance</label>
+        <select id="awb" style="grid-column: span 2">{% for m in awb_modes %}<option>{{m}}</option>{% endfor %}</select></div>
+      <div style="text-align:right"><button id="resetCtrls">Reset image controls</button></div>
+    </details>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = (v, d = 2) => v == null || Number.isNaN(v) ? '—' : (+v).toFixed(d);
+const post = (url, body, method = 'POST') => fetch(url, {method, headers: {'Content-Type': 'application/json'},
+  body: body ? JSON.stringify(body) : undefined}).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3000); }
+
+/* ---------- theme ---------- */
+if (localStorage.getItem('theme')) document.documentElement.dataset.theme = localStorage.getItem('theme');
+$('theme').onclick = () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = cur === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('theme', document.documentElement.dataset.theme);
+  drawAll();
+};
+
+/* ---------- video ---------- */
+const feed = $('feed'), vp = $('viewport');
+let frameSize = [1280, 960];
+function connect() { feed.src = '/stream.mjpg?t=' + Date.now(); }
+feed.onload = () => vp.classList.remove('offline');
+feed.onerror = () => { vp.classList.add('offline'); setTimeout(connect, 2000); };
+if (document.readyState === 'complete') connect(); else addEventListener('load', () => setTimeout(connect, 0));
+$('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : vp.requestFullscreen();
+$('snap').onclick = () => { const a = document.createElement('a'); a.href = '/snapshot'; a.click(); };
+
+/* pivot picking */
+let pickMode = null, teachClicks = 0;
+function startPick(mode) {
+  pickMode = mode; teachClicks = 0; vp.classList.add('picking');
+  $('banner').textContent = mode === 'pivot' ? "Click the pendulum's pivot (axle) in the image · Esc to cancel"
+    : 'Click the middle of a marker (then the other one) · Esc when done';
+}
+function endPick() { pickMode = null; vp.classList.remove('picking'); }
+$('pivotBtn').onclick = () => pickMode === 'pivot' ? endPick() : startPick('pivot');
+$('teachBtn').onclick = () => pickMode === 'teach' ? endPick() : startPick('teach');
+addEventListener('keydown', e => { if (e.key === 'Escape') endPick(); });
+vp.onclick = async e => {
+  if (!pickMode) return;
+  const r = feed.getBoundingClientRect(), [fw, fh] = frameSize;
+  const s = Math.min(r.width / fw, r.height / fh), ox = (r.width - fw * s) / 2, oy = (r.height - fh * s) / 2;
+  const x = (e.clientX - r.left - ox) / s, y = (e.clientY - r.top - oy) / s;
+  if (x < 0 || y < 0 || x > fw || y > fh) return;
+  if (pickMode === 'pivot') {
+    endPick();
+    try { const j = await post('/api/pivot', {x, y}); toast(j.note); loadConfig(); } catch (err) { toast(err.message); }
+  } else {
+    try {
+      applyConfig(await post('/api/detector', {action: 'learn', x, y, add: teachClicks > 0}));
+      teachClicks++;
+      toast(teachClicks === 1 ? 'Colour learned — click the other marker too, or Esc' : 'Both markers learned');
+      if (teachClicks >= 2) endPick();
+    } catch (err) { toast(err.message); }
+  }
+};
+$('autoTeach').onclick = async () => {
+  toast('Looking for the markers…');
+  try { applyConfig(await post('/api/detector', {action: 'autoteach'})); toast('Markers found and colour learned — check the circles, then Zero'); }
+  catch (err) { toast(err.message); }
+};
+$('resetModel').onclick = () => post('/api/detector', {action: 'reset_model'}).then(applyConfig).then(() => toast('Colour model reset to default orange'));
+$('reacquire').onclick = () => post('/api/detector', {action: 'reacquire'}).then(applyConfig).then(() => toast('Rig unlocked — searching for both markers; press Zero again when settled'));
+$('pivotReset').onclick = async () => { const j = await post('/api/pivot', {reset: true}); toast('Pivot = top marker. ' + j.note); loadConfig(); };
+
+/* ---------- config ---------- */
+let CFG = null, FIT = null;
+function applyConfig(j) {
+  CFG = j.config; FIT = j.fit;
+  $('overlayBtn').setAttribute('aria-pressed', CFG.overlay);
+  $('viewSel').value = CFG.view;
+  $('modelSel').value = CFG.model;
+  $('physBox').hidden = CFG.model !== 'physics';
+  for (const k of ['mass_kg', 'area_m2', 'cd', 'rho']) if (document.activeElement !== $('p_' + k)) $('p_' + k).value = CFG.physics[k] ?? '';
+  $('winSel').value = String(CFG.window_s);
+  if (document.activeElement !== $('deadband')) $('deadband').value = CFG.deadband_deg;
+  const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; $('o_' + id).textContent = v; };
+  set('sens', CFG.sensitivity); set('minArea', CFG.min_area);
+  $('optNorm').checked = CFG.normalize; $('optAdapt').checked = CFG.adapt; $('optAE').checked = CFG.auto_exposure;
+  if (j.detector) applyDetector(j.detector);
+  $('zeroInfo').textContent = `Zero at raw angle ${fmt(CFG.zero_deg, 3)}°. Pivot: ${CFG.pivot_offset ? 'custom (' + CFG.pivot_offset.map(v => v.toFixed(0)).join(', ') + ' px from top marker)' : 'top marker'}.`;
+  $('fitDesc').innerHTML = (FIT.ok ? '<b>' + FIT.desc + '</b>' : FIT.desc) + (FIT.r2 != null ? ` · R² = ${FIT.r2.toFixed(4)}` : '');
+  renderCalTable();
+  drawCal();
+}
+const loadConfig = () => fetch('/api/config').then(r => r.json()).then(applyConfig);
+const saveConfig = (d) => post('/api/config', d).then(applyConfig).catch(e => toast(e.message));
+loadConfig();
+
+$('overlayBtn').onclick = () => saveConfig({overlay: !CFG.overlay});
+$('viewSel').onchange = e => saveConfig({view: e.target.value});
+$('modelSel').onchange = e => saveConfig({model: e.target.value});
+$('winSel').onchange = e => saveConfig({window_s: +e.target.value});
+$('deadband').onchange = e => saveConfig({deadband_deg: +e.target.value});
+for (const k of ['mass_kg', 'area_m2', 'cd', 'rho']) $('p_' + k).onchange = e => saveConfig({physics: {[k]: e.target.value}});
+let detTimer;
+['sens', 'minArea'].forEach(id => $(id).oninput = () => {
+  $('o_' + id).textContent = $(id).value;
+  clearTimeout(detTimer);
+  detTimer = setTimeout(() => saveConfig({sensitivity: +$('sens').value, min_area: +$('minArea').value}), 150);
+});
+$('optNorm').onchange = e => saveConfig({normalize: e.target.checked});
+$('optAdapt').onchange = e => saveConfig({adapt: e.target.checked});
+$('optAE').onchange = e => saveConfig({auto_exposure: e.target.checked});
+function applyDetector(d) {
+  const m = d.model;
+  $('swatch').style.background = d.swatch;
+  $('modelDesc').innerHTML = `Marker colour model: hue <b>${m.h_mu.toFixed(0)}° ± ${m.h_sd.toFixed(1)}°</b>, chroma ≥ ~<b>${Math.max(0, m.c_mu - 2 * m.c_sd).toFixed(0)}</b>` +
+    (CFG.color_model ? ' (learned)' : ' (default orange)') + (CFG.adapt ? ' · adapting' : '');
+}
+setInterval(() => fetch('/api/config').then(r => r.json()).then(j => { if (j.detector) applyDetector(j.detector); }), 5000);
+$('zeroBtn').onclick = async () => {
+  try { const j = await post('/api/zero'); toast(`Zeroed at raw angle ${j.zero_deg.toFixed(3)}°`); loadConfig(); hist.length = 0; }
+  catch (e) { toast(e.message); }
+};
+
+/* ---------- calibration ---------- */
+function renderCalTable() {
+  const tb = $('calTable'); tb.innerHTML = '';
+  const pts = CFG.calib;
+  pts.forEach((p, i) => {
+    const pred = FIT.curve ? interpCurve(Math.abs(p.deg)) : null;
+    tb.insertAdjacentHTML('beforeend', `<tr><td class="num">${fmt(p.deg, 3)}</td><td class="num">${p.std == null ? '—' : fmt(p.std, 3)}</td>
+      <td class="num">${fmt(p.speed, 2)}</td><td class="num">${pred == null ? '—' : fmt(pred, 2)}</td>
+      <td class="num"><button data-i="${i}" aria-label="Delete point">✕</button></td></tr>`);
+  });
+  if (!pts.length) tb.innerHTML = `<tr><td colspan="5" class="hint" style="text-align:center">No calibration points yet</td></tr>`;
+  tb.querySelectorAll('button').forEach(b => b.onclick = () => post('/api/calib?i=' + b.dataset.i, null, 'DELETE').then(applyConfig));
+  $('calCount').textContent = `${pts.length} point${pts.length === 1 ? '' : 's'}`;
+}
+function interpCurve(d) {  // evaluate the fitted curve sampled by the server
+  const c = FIT.curve; if (!c) return null;
+  for (let i = 1; i < c.length; i++) if (d <= c[i][0]) { const f = (d - c[i-1][0]) / (c[i][0] - c[i-1][0]); return c[i-1][1] + f * (c[i][1] - c[i-1][1]); }
+  return c[c.length - 1][1];
+}
+$('calAdd').onclick = async () => {
+  const v = $('calSpeed').value; if (v === '') { toast('Enter the reference wind speed first'); return; }
+  try { applyConfig(await post('/api/calib', {speed: +v})); $('calSpeed').value = ''; toast('Calibration point added'); }
+  catch (e) { toast(e.message); }
+};
+$('calClear').onclick = () => { if (confirm('Delete all calibration points?')) post('/api/calib', null, 'DELETE').then(applyConfig); };
+
+/* ---------- video recording ---------- */
+let vidOn = false;
+$('vidBtn').onclick = async () => {
+  try {
+    const j = await post('/api/record', vidOn ? {action: 'stop'} : {action: 'start', name: $('vidName').value});
+    if (vidOn && j.recording) toast(`Saved ${j.recording.session} (${j.recording.frames.toLocaleString()} frames)`);
+    updateRec(j.recording);
+  } catch (e) { toast(e.message); }
+};
+function updateRec(r) {
+  if (!r) return;
+  vidOn = r.active;
+  $('vidBtn').textContent = vidOn ? 'Stop' : 'Record';
+  $('vidBtn').className = vidOn ? 'danger' : 'primary';
+  if (vidOn) $('vidInfo').textContent = `● ${r.session} · ${Math.floor(r.seconds / 60)}:${String(Math.floor(r.seconds % 60)).padStart(2, '0')} · ${r.frames.toLocaleString()} frames (${r.fps ?? '—'} fps) · ${r.mb} MB · ${r.dropped} dropped · ${r.free_gb} GB free`;
+  else if (r.reason && r.session) $('vidInfo').textContent = `Last: ${r.session} · ${r.frames.toLocaleString()} frames · ${r.mb} MB · ${r.reason} · ${r.free_gb} GB free`;
+}
+
+/* ---------- logging ---------- */
+let logging = false;
+$('logBtn').onclick = async () => {
+  if (!logging) await post('/api/log', {action: 'start', name: $('logName').value, ref_speed: $('logRef').value});
+  else { const j = await post('/api/log', {action: 'stop'}); if (j.log) toast(`Saved ${j.log.file} (${j.log.rows} rows)`); loadLogs(); }
+};
+$('logRef').onchange = () => { if (logging) post('/api/log', {action: 'update', ref_speed: $('logRef').value}); };
+function loadLogs() {
+  fetch('/api/logs').then(r => r.json()).then(list => {
+    $('logList').innerHTML = list.slice(0, 8).map(f => `<tr><td><a href="/logs/${encodeURIComponent(f.name)}" style="color:var(--s1)">${f.name}</a></td><td class="num hint">${f.kb} KB</td></tr>`).join('')
+      || '<tr><td class="hint">No logs yet</td></tr>';
+  });
+}
+loadLogs();
+
+/* ---------- charts ---------- */
+const hist = [];  // {t, theta, mean, speed}
+const WIN = 60;
+function niceTicks(lo, hi, n = 4) {
+  const span = hi - lo || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+/* Generic line/scatter chart: one y-axis, recessive grid, crosshair + tooltip on hover. */
+function chart(el, {series, xDomain, yDomain, xFmt, yFmt, xLabel, hoverMode = 'x', extra = ''}) {
+  const svg = el.querySelector('svg'), W = svg.clientWidth || 400, H = +svg.getAttribute('height');
+  const m = {l: 40, r: 10, t: 8, b: xLabel ? 34 : 22}, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const [x0, x1] = xDomain, [y0, y1] = yDomain;
+  const X = x => m.l + (x - x0) / (x1 - x0 || 1) * pw, Y = y => m.t + ph - (y - y0) / (y1 - y0 || 1) * ph;
+  let g = '';
+  for (const v of niceTicks(y0, y1)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--grid')}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${yFmt(v)}</text>`;
+  for (const v of niceTicks(x0, x1, 5)) g += `<text x="${X(v)}" y="${H - m.b + 15}" text-anchor="middle">${xFmt(v)}</text>`;
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${m.t + ph}" y2="${m.t + ph}" stroke="${css('--axis')}"/>`;
+  if (xLabel) g += `<text x="${m.l + pw / 2}" y="${H - 2}" text-anchor="middle">${xLabel}</text>`;
+  if (y0 < 0 && y1 > 0) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="${css('--axis')}"/>`;
+  for (const s of series) {
+    const pts = s.pts.filter(p => p[1] != null && p[0] >= x0 && p[0] <= x1);
+    if (s.type === 'dot') for (const p of pts) g += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="${s.r || 4.5}" fill="${s.color}" stroke="${css('--surface')}" stroke-width="2"/>`;
+    else {
+      let d = '', pen = false;   // break the line at gaps (lost tracking)
+      for (const p of s.pts) { if (p[1] == null || p[0] < x0) { pen = false; continue; } d += (pen ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(Math.max(y0, Math.min(y1, p[1]))).toFixed(1); pen = true; }
+      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+  }
+  g += extra ? extra(X, Y) : '';
+  // hover layer
+  const hv = el._hover;
+  if (hv != null && hv >= m.l && hv <= W - m.r) {
+    const xv = x0 + (hv - m.l) / pw * (x1 - x0);
+    const rows = [];
+    let hx = null;
+    for (const s of series) {
+      if (s.hide) continue;
+      const pts = s.pts.filter(p => p[1] != null); if (!pts.length) continue;
+      const p = pts.reduce((a, b) => Math.abs(b[0] - xv) < Math.abs(a[0] - xv) ? b : a);
+      if (hoverMode === 'nearest' && Math.abs(X(p[0]) - hv) > 14) continue;
+      hx = X(p[0]);
+      g += `<circle cx="${hx}" cy="${Y(p[1])}" r="4" fill="${s.color}" stroke="${css('--surface')}" stroke-width="2"/>`;
+      rows.push(`<span class="sw" style="background:${s.color}"></span>${s.name}: <b>${yFmt(p[1], true)}</b>` + (hoverMode === 'nearest' ? ` at ${xFmt(p[0], true)}` : ''));
+      if (hoverMode === 'x') rows.tip = xFmt(p[0], true);
+    }
+    if (rows.length) {
+      if (hoverMode === 'x') g = `<line x1="${hx}" x2="${hx}" y1="${m.t}" y2="${m.t + ph}" stroke="${css('--axis')}"/>` + g;
+      const tip = el.querySelector('.tooltip');
+      tip.innerHTML = (rows.tip ? `<div class="hint" style="margin:0">${rows.tip}</div>` : '') + rows.join('<br>');
+      tip.style.display = 'block';
+      tip.style.left = Math.min(hx + 12, W - tip.offsetWidth) + 'px'; tip.style.top = m.t + 'px';
+    } else el.querySelector('.tooltip').style.display = 'none';
+  } else el.querySelector('.tooltip').style.display = 'none';
+  svg.innerHTML = g;
+}
+function bindHover(el, redraw) {
+  el.onmousemove = e => { el._hover = e.clientX - el.getBoundingClientRect().left; redraw(); };
+  el.onmouseleave = () => { el._hover = null; redraw(); };
+}
+const relT = v => (v === 0 ? 'now' : `${v}s`);
+function drawTime() {
+  const now = Date.now() / 1000;
+  const rel = k => hist.map(h => [+(h.t - now).toFixed(2), h[k]]);
+  const th = hist.flatMap(h => [h.theta, h.mean]).filter(v => v != null);
+  const lo = Math.min(-0.5, ...th), hi = Math.max(0.5, ...th), pad = (hi - lo) * 0.1;
+  chart($('angleChart'), {
+    series: [{name: 'Per frame', pts: rel('theta'), color: css('--s1-light'), width: 1.5},
+             {name: 'Mean', pts: rel('mean'), color: css('--s1'), width: 2}],
+    xDomain: [-WIN, 0], yDomain: [lo - pad, hi + pad], xFmt: (v, t) => t ? `${(-v).toFixed(1)} s ago` : relT(v),
+    yFmt: (v, t) => t ? v.toFixed(3) + '°' : v.toFixed(Math.abs(hi - lo) < 3 ? 1 : 0) + '°'});
+  const sp = hist.map(h => h.speed).filter(v => v != null);
+  chart($('speedChart'), {
+    series: [{name: 'Speed', pts: rel('speed'), color: css('--s1'), width: 2}],
+    xDomain: [-WIN, 0], yDomain: [0, Math.max(1, ...sp) * 1.15], xFmt: (v, t) => t ? `${(-v).toFixed(1)} s ago` : relT(v),
+    yFmt: (v, t) => t ? v.toFixed(2) + ' m/s' : v.toFixed(sp.length && Math.max(...sp) < 3 ? 1 : 0)});
+}
+let lastRec = null;
+function drawCal() {
+  if (!CFG) return;
+  const pts = CFG.calib.map(p => [Math.abs(p.deg), p.speed]);
+  const curve = FIT.curve || [];
+  const now = lastRec && lastRec.mean != null ? [[Math.abs(lastRec.mean), lastRec.speed ?? null]] : [];
+  const xs = [...pts, ...curve, ...now].map(p => p[0]), ys = [...pts, ...curve, ...now].map(p => p[1]).filter(v => v != null);
+  const xmax = Math.max(1, ...xs) * 1.05, ymax = Math.max(1, ...ys) * 1.1;
+  const series = [{name: 'Fit', pts: curve, color: css('--s1'), width: 2, hide: true},
+                  {name: 'Calibration', pts, color: css('--s1'), type: 'dot'}];
+  if (now.length && now[0][1] != null) series.push({name: 'Now', pts: now, color: css('--s2'), type: 'dot', r: 6});
+  chart($('calChart'), {series, xDomain: [0, xmax], yDomain: [0, ymax], xLabel: '|deflection θ| (°)',
+    xFmt: (v, t) => t ? v.toFixed(2) + '°' : v.toFixed(xmax < 5 ? 1 : 0), yFmt: (v, t) => t ? v.toFixed(2) + ' m/s' : v.toFixed(ymax < 5 ? 1 : 0),
+    hoverMode: 'nearest',
+    extra: (X, Y) => now.length && now[0][1] == null ? `<line x1="${X(now[0][0])}" x2="${X(now[0][0])}" y1="${Y(ymax)}" y2="${Y(0)}" stroke="${css('--s2')}" stroke-width="2" stroke-dasharray="4 4"/>` : ''});
+}
+function drawAll() { drawTime(); drawCal(); }
+bindHover($('angleChart'), drawTime); bindHover($('speedChart'), drawTime); bindHover($('calChart'), drawCal);
+addEventListener('resize', drawAll);
+
+/* ---------- live data (server-sent events, 10 Hz) ---------- */
+const es = new EventSource('/api/events');
+let lastDraw = 0;
+es.onmessage = ev => {
+  const r = JSON.parse(ev.data); lastRec = r;
+  hist.push({t: r.t, theta: r.ok ? r.theta : null, mean: r.mean ?? null, speed: r.speed ?? null});
+  while (hist.length && hist[0].t < r.t - WIN) hist.shift();
+  $('speed').textContent = r.speed != null ? r.speed.toFixed(2) : '—';
+  $('speedHint').textContent = r.speed != null
+    ? (r.in_deadband ? `Deflection below ${CFG?.deadband_deg}° deadband — reading 0` : `${CFG?.window_s ?? ''} s mean · instantaneous ${fmt(r.speed_inst)} m/s`)
+    : (r.mean == null ? 'Markers not detected.' : 'Not calibrated — add calibration points or physics parameters below.');
+  $('theta').textContent = r.mean != null ? (r.mean >= 0 ? '+' : '') + r.mean.toFixed(2) : '—';
+  $('thetaStd').textContent = fmt(r.std, 2);
+  const pct = Math.round((r.detect_rate ?? 0) * 100);
+  $('detect').innerHTML = `<span class="status"><i style="background:var(${r.ok ? '--good' : '--critical'})"></i>${pct}%</span>`;
+  $('trackBadge').className = 'badge ' + (r.ok ? 'good' : 'bad');
+  $('trackText').textContent = r.ok ? (r.locked ? 'Markers tracked · locked' : 'Markers tracked · acquiring') : `Markers lost (${r.blobs ?? 0} candidates)`;
+  $('detState').innerHTML = r.locked ? '<span class="status"><i style="background:var(--good)"></i>Locked to rig</span>'
+    : '<span class="status"><i style="background:var(--warning)"></i>Acquiring (auto-locks after 1 s)</span>';
+  $('detTop').textContent = !r.ok ? '—' : (r.top_seen ? 'Seen' : 'Hidden — using anchor');
+  $('detConf').textContent = r.conf != null ? `${Math.round(r.conf * 100)}%` + (r.relax > 1 ? ` (relaxed ×${r.relax})` : '') : '—';
+  const p = v => v ? `${v[0].toFixed(1)}, ${v[1].toFixed(1)} px` : '—';
+  $('topPos').textContent = p(r.top); $('botPos').textContent = p(r.bot); $('pivPos').textContent = p(r.pivot);
+  $('armLen').textContent = r.ok ? Math.hypot(r.bot[0] - r.pivot[0], r.bot[1] - r.pivot[1]).toFixed(1) + ' px' : '—';
+  logging = !!r.log;
+  $('recBadge').hidden = !logging;
+  $('logBtn').textContent = logging ? 'Stop' : 'Start';
+  $('logBtn').className = logging ? 'danger' : 'primary';
+  if (logging) { $('recText').textContent = `REC ${r.log.rows.toLocaleString()} rows`; $('logInfo').textContent = `Recording ${r.log.file} · ${r.log.rows.toLocaleString()} rows`; }
+  const now = performance.now();
+  if (now - lastDraw > 150) { lastDraw = now; drawAll(); }
+};
+es.onerror = () => { $('trackBadge').className = 'badge bad'; $('trackText').textContent = 'Server offline'; };
+
+/* ---------- camera status (1 Hz) ---------- */
+const fmtExp = us => us == null ? '—' : `1/${Math.round(1e6 / us)} s`;
+async function poll() {
+  try {
+    const s = await (await fetch('/api/status')).json(), c = s.camera;
+    updateRec(s.recording);
+    frameSize = c.stream;
+    $('liveBadge').className = 'badge ' + (c.fps > 0 ? 'live' : 'bad');
+    $('liveText').textContent = c.fps > 0 ? `Live · ${c.fps.toFixed(0)} fps` : 'No frames';
+    $('model').textContent = `${c.model.toUpperCase()} · ${c.stream.join('×')} · ${location.host}`;
+    $('vmeta').textContent = `${c.clients} viewer${c.clients === 1 ? '' : 's'} · ${c.frame_kb} KB/frame`;
+    $('fps').textContent = c.fps.toFixed(1);
+    $('procMs').textContent = c.proc_ms != null ? c.proc_ms + ' ms' : '—';
+    $('focus').textContent = s.focus;
+    $('exp').textContent = `${fmtExp(s.exposure.exposure_us)} · ${s.exposure.analogue_gain}×`;
+    const ev = s.settings.ExposureValue;
+    $('detExp').textContent = `EV ${ev >= 0 ? '+' : ''}${(+ev).toFixed(2)} · ${fmtExp(s.exposure.exposure_us)}` + (s.auto_exposure ? ' · auto' : ' · manual');
+    const evEl = $('c-ExposureValue'); if (evEl && document.activeElement !== evEl) { evEl.value = ev; $('o-ExposureValue').textContent = (+ev).toFixed(2); }
+    const t = s.system.cpu_temp_c, [col, lbl] = t < 65 ? ['--good', 'OK'] : t < 80 ? ['--warning', 'Warm'] : ['--critical', 'Hot'];
+    $('cpuT').innerHTML = `<span class="status"><i style="background:var(${col})"></i>${t} °C · ${lbl}</span>`;
+    $('load').textContent = s.system.load.join(' / ');
+  } catch { $('liveBadge').className = 'badge bad'; $('liveText').textContent = 'Server offline'; }
+}
+poll(); setInterval(poll, 1000);
+
+/* ---------- image controls ---------- */
+let ctrlTimer; const pending = {};
+document.querySelectorAll('input[data-ctrl]').forEach(el => el.oninput = () => {
+  $('o-' + el.dataset.ctrl).textContent = (+el.value).toFixed(2).replace(/\.?0+$/, '') || '0';
+  pending[el.dataset.ctrl] = +el.value; clearTimeout(ctrlTimer); ctrlTimer = setTimeout(() => post('/api/controls', {...pending}), 80);
+});
+$('awb').onchange = e => post('/api/controls', {AwbMode: e.target.value});
+$('resetCtrls').onclick = () => {
+  const body = {AwbMode: 'Auto'};
+  document.querySelectorAll('input[data-ctrl]').forEach(el => { el.value = el.dataset.default; $('o-' + el.dataset.ctrl).textContent = el.dataset.default; body[el.dataset.ctrl] = +el.dataset.default; });
+  $('awb').value = 'Auto'; post('/api/controls', body);
+};
+</script>
+</body>
+</html>

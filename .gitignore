@@ -1,0 +1,25 @@
+# Only the project itself is published: ignore everything at the top level, then allow what belongs.
+/*
+!/.gitattributes
+!/.gitignore
+!/README.md
+!/LICENSE
+!/requirements.txt
+!/config/
+!/data/
+!/deploy/
+!/docs/
+!/scripts/
+!/tools/
+!/windsensor/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Local files
+.env
+*.log
+.DS_Store
+Thumbs.db

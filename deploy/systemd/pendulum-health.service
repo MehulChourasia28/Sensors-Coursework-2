@@ -1,0 +1,16 @@
+# Edit User, Group and the /opt/wind-sensor paths to match your installation.
+[Unit]
+Description=Pendulum tracker health logger (health.log, synced every 2 s)
+After=pendulum-tracker.service
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/opt/wind-sensor
+ExecStart=/opt/wind-sensor/scripts/healthlog.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

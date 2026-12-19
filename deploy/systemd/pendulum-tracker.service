@@ -1,0 +1,23 @@
+# Edit User, Group and the /opt/wind-sensor paths to match your installation.
+[Unit]
+Description=Wind-tunnel pendulum tracker (dashboard on :8000 + 200 Hz speed stream on /dev/ttyAMA0)
+After=network-online.target dev-ttyAMA0.device
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+SupplementaryGroups=video dialout
+WorkingDirectory=/opt/wind-sensor
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m windsensor.app
+StandardOutput=append:/opt/wind-sensor/server.log
+StandardError=append:/opt/wind-sensor/server.log
+Restart=always
+RestartSec=3
+# give the camera time to be released before a restart grabs it again
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
